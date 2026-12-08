@@ -14,7 +14,7 @@
 //!
 //! ```ignore
 //! #[unsafe(no_mangle)]
-//! fn __rsemu_ffi_catalog() -> rsemu::Result<&'static Catalog> {
+//! fn __rsemu_ffi_catalog() -> rsemu_core::Result<&'static Catalog> {
 //!     static CATALOG: OnceLock<Catalog> = OnceLock::new();
 //!     // compose once, then hand out the same catalog for the process
 //! }
@@ -42,12 +42,12 @@ use crate::machine::Catalog;
 // construction of the definitions, and neither has a precondition — hence
 // `safe fn`.
 unsafe extern "Rust" {
-    safe fn __rsemu_ffi_catalog() -> crate::Result<&'static Catalog>;
+    safe fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog>;
     safe fn __rsemu_ffi_build_info() -> String;
 }
 
 /// The catalog the ABI serves.
-pub(super) fn catalog() -> crate::Result<&'static Catalog> {
+pub(super) fn catalog() -> crate::core::Result<&'static Catalog> {
     __rsemu_ffi_catalog()
 }
 

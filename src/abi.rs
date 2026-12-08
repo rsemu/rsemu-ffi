@@ -10,9 +10,9 @@
 //! Read [the module docs](super) first for the conventions; this file assumes
 //! them.
 
+use ::core::ffi::c_char;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::ffi::c_char;
 
 use crate::core::device::ResetKind;
 use crate::core::space::MemAttrs;
@@ -58,7 +58,7 @@ pub const RSEMU_RESET_WAKE: i32 = 3;
 ///
 /// The numeric values are part of the ABI and do not change. The first three
 /// match `purecrypto` and `kataan` exactly; the rest are one code per
-/// [`Error`](crate::Error) variant, plus one per
+/// [`Error`](crate::core::Error) variant, plus one per
 /// [`BusError`](crate::core::BusError) variant so that a caller can retry a
 /// busy access without matching on a message.
 ///
@@ -116,12 +116,12 @@ pub enum RsemuStatus {
 impl RsemuStatus {
     /// The code for `error`, losing nothing a code can carry.
     ///
-    /// Deliberately without a catch-all arm. [`Error`](crate::Error) and
+    /// Deliberately without a catch-all arm. [`Error`](crate::core::Error) and
     /// [`BusError`](crate::core::BusError) are `#[non_exhaustive]` to the
     /// world and exhaustive in here, so a variant added later stops the build
     /// on this line — which is where the question "what does C call this?"
     /// belongs. A `_` arm would answer it silently and wrongly.
-    pub(super) fn of(error: &crate::Error) -> RsemuStatus {
+    pub(super) fn of(error: &crate::core::Error) -> RsemuStatus {
         use crate::core::BusError;
         use crate::core::Error;
         match error {
@@ -368,7 +368,7 @@ pub unsafe extern "C" fn rsemu_config_machine(
             let Some(bytes) = (unsafe { slice(source, source_len) }) else {
                 return RsemuStatus::NullPointer;
             };
-            match core::str::from_utf8(bytes) {
+            match ::core::str::from_utf8(bytes) {
                 Ok(text) => Some(String::from(text)),
                 Err(_) => return RsemuStatus::InvalidInput,
             }
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn rsemu_machine_read(
                 return Ok(());
             };
             if let Err(e) = target.read_bytes(addr, dst, MemAttrs::DEBUG) {
-                return Err(crate::Error::Bus(e));
+                return Err(crate::core::Error::Bus(e));
             }
             Ok(())
         });
@@ -793,7 +793,7 @@ pub unsafe extern "C" fn rsemu_machine_write(
                 return Ok(());
             };
             if let Err(e) = target.write_bytes(addr, src, MemAttrs::DEBUG) {
-                return Err(crate::Error::Bus(e));
+                return Err(crate::core::Error::Bus(e));
             }
             Ok(())
         });
@@ -917,7 +917,7 @@ fn space_of<'a>(
 }
 
 /// Turns a configuration into a machine.
-fn build(config: &Config) -> crate::Result<Machine> {
+fn build(config: &Config) -> crate::core::Result<Machine> {
     let catalog = super::provider::catalog()?;
     let entry = catalog.machine(&config.name);
     let (name, source): (&str, &str) = match &config.source {
@@ -999,7 +999,7 @@ fn builtin_media(
 }
 
 /// The error for a machine this build does not ship, listing what it does.
-fn unknown_machine(catalog: &Catalog, name: &str) -> crate::Error {
+fn unknown_machine(catalog: &Catalog, name: &str) -> crate::core::Error {
     use alloc::string::ToString;
 
     let mut message = String::from("no machine named `");
@@ -1011,7 +1011,7 @@ fn unknown_machine(catalog: &Catalog, name: &str) -> crate::Error {
     } else {
         message.push_str(&names.join(", "));
     }
-    crate::Error::Config {
+    crate::core::Error::Config {
         at: "catalog".to_string(),
         message,
     }

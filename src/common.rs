@@ -8,12 +8,12 @@
 //! function lives anywhere else — the invariant that makes "the header is
 //! generated from one file" true rather than aspirational.
 
+use ::core::sync::atomic::{AtomicU64, Ordering};
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::core::sync::{Global, LockRank};
 use crate::ffi::abi::{RsemuHandle, RsemuStatus};
@@ -63,7 +63,7 @@ pub(super) unsafe fn slice<'a>(ptr: *const u8, len: usize) -> Option<&'a [u8]> {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`, and the
     // null case is handled above. The lifetime is the caller's to keep valid
     // for the duration of the call, which is the whole of `'a`'s use here.
-    Some(unsafe { core::slice::from_raw_parts(ptr, len) })
+    Some(unsafe { ::core::slice::from_raw_parts(ptr, len) })
 }
 
 /// Borrows `len` writable bytes at `ptr`, on the same terms as [`slice`].
@@ -77,7 +77,7 @@ pub(super) unsafe fn slice_mut<'a>(ptr: *mut u8, len: usize) -> Option<&'a mut [
         // SAFETY: a zero-length slice built on a dangling but aligned pointer
         // is the canonical empty slice; nothing reads or writes through it.
         return Some(unsafe {
-            core::slice::from_raw_parts_mut(core::ptr::NonNull::<u8>::dangling().as_ptr(), 0)
+            ::core::slice::from_raw_parts_mut(::core::ptr::NonNull::<u8>::dangling().as_ptr(), 0)
         });
     }
     if ptr.is_null() {
@@ -85,7 +85,7 @@ pub(super) unsafe fn slice_mut<'a>(ptr: *mut u8, len: usize) -> Option<&'a mut [
     }
     // SAFETY: the caller guarantees `len` writable, unaliased bytes at `ptr`;
     // the null case is handled above.
-    Some(unsafe { core::slice::from_raw_parts_mut(ptr, len) })
+    Some(unsafe { ::core::slice::from_raw_parts_mut(ptr, len) })
 }
 
 /// Reads a NUL-terminated UTF-8 identifier.
@@ -98,13 +98,13 @@ pub(super) unsafe fn slice_mut<'a>(ptr: *mut u8, len: usize) -> Option<&'a mut [
 ///
 /// The caller guarantees `ptr` is either null or points at a NUL-terminated
 /// byte string that stays valid for the duration of the call.
-pub(super) unsafe fn cstr<'a>(ptr: *const core::ffi::c_char) -> Result<&'a str, RsemuStatus> {
+pub(super) unsafe fn cstr<'a>(ptr: *const ::core::ffi::c_char) -> Result<&'a str, RsemuStatus> {
     if ptr.is_null() {
         return Err(RsemuStatus::NullPointer);
     }
     // SAFETY: the caller guarantees a NUL terminator within the allocation and
     // that the bytes are not mutated while borrowed; the null case is above.
-    let bytes = unsafe { core::ffi::CStr::from_ptr(ptr) };
+    let bytes = unsafe { ::core::ffi::CStr::from_ptr(ptr) };
     bytes.to_str().map_err(|_| RsemuStatus::InvalidInput)
 }
 
@@ -114,7 +114,7 @@ pub(super) unsafe fn cstr<'a>(ptr: *const core::ffi::c_char) -> Result<&'a str, 
 ///
 /// As [`cstr`].
 pub(super) unsafe fn cstr_opt<'a>(
-    ptr: *const core::ffi::c_char,
+    ptr: *const ::core::ffi::c_char,
 ) -> Result<Option<&'a str>, RsemuStatus> {
     if ptr.is_null() {
         return Ok(None);
@@ -161,7 +161,7 @@ pub(super) unsafe fn out_write(data: &[u8], out: *mut u8, out_len: *mut usize) -
     // SAFETY: `data.len() <= cap` was checked, and the caller guarantees `out`
     // is writable for `cap` bytes. `data` is rsemu's own allocation, so the
     // two regions cannot overlap.
-    unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), out, data.len()) };
+    unsafe { ::core::ptr::copy_nonoverlapping(data.as_ptr(), out, data.len()) };
     RsemuStatus::Ok
 }
 
@@ -291,7 +291,7 @@ pub(super) fn live() -> usize {
 /// the machine poisoned if the body panicked.
 pub(super) fn with_machine(
     handle: RsemuHandle,
-    f: impl FnOnce(&mut Machine) -> Result<(), crate::Error>,
+    f: impl FnOnce(&mut Machine) -> Result<(), crate::core::Error>,
 ) -> RsemuStatus {
     guard(|| {
         let Some(slot) = lookup(handle) else {

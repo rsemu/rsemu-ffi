@@ -181,7 +181,7 @@ fn ascii(text: &str) -> String {
 
 /// A rustdoc line as C prose: intra-doc links flattened, headings unwound.
 ///
-/// `[`rsemu_free`]` and ``[`Error`](crate::Error)`` both become `` `…` ``,
+/// `[`rsemu_free`]` and ``[`Error`](crate::core::Error)`` both become `` `…` ``,
 /// because a C reader has no rustdoc to follow the link into.
 fn plain(text: &str) -> String {
     let text = match text.strip_prefix("# ") {
@@ -413,7 +413,7 @@ mod tests {
     use super::*;
 
     /// The committed header, as it is right now.
-    const COMMITTED: &str = include_str!("../../include/rsemu.h");
+    const COMMITTED: &str = include_str!("../include/rsemu.h");
 
     /// The check the siblings do not have: the header and the Rust agree.
     ///
@@ -484,7 +484,7 @@ mod tests {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ffi"));
         let mut offenders: Vec<String> = Vec::new();
         const PROVIDER_HOOKS: [&str; 2] = [
-            "fn __rsemu_ffi_catalog() -> crate::Result<&'static Catalog> {",
+            "fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog> {",
             "fn __rsemu_ffi_build_info() -> String {",
         ];
         for entry in std::fs::read_dir(dir).expect("src/ffi is readable") {
@@ -548,7 +548,7 @@ mod tests {
     fn doc_links_flatten() {
         assert_eq!(plain("see [`rsemu_free`] first"), "see `rsemu_free` first");
         assert_eq!(
-            plain("one [`Error`](crate::Error) enum"),
+            plain("one [`Error`](crate::core::Error) enum"),
             "one `Error` enum"
         );
         assert_eq!(plain("# Safety"), "Safety:");

@@ -154,7 +154,7 @@
 //!
 //! # Errors
 //!
-//! `CLAUDE.md` mandates one crate-level [`Error`](crate::Error) and C has no
+//! `CLAUDE.md` mandates one crate-level [`Error`](crate::core::Error) and C has no
 //! enums with payloads, so the mapping is split in two and loses nothing:
 //! [`RsemuStatus`] carries the *class* — one code per `Error` variant, and one
 //! per [`BusError`](crate::core::BusError) variant, so a caller can retry on
@@ -203,10 +203,45 @@
 //! use, because `src/wasm.rs` established it for this crate first and one C ABI
 //! wearing two prefixes would be worse than a long one.
 #![allow(unsafe_code)]
+#![cfg(feature = "ffi")]
+#![cfg_attr(not(feature = "std"), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+extern crate alloc;
+
+// Path-preserving imports (rsemu docs/split/design.md §1.1). The code here
+// moved out of the rsemu monolith and still names `crate::core::…`,
+// `crate::dev::…` and so on; these resolve those paths to the crates that
+// hold them now. Transitional: the paths can be rewritten to the direct form
+// at leisure.
+#[allow(unused_imports)]
+use crate as ffi;
+#[allow(unused_imports)]
+use rsemu_core as core;
+#[allow(unused_imports)]
+use rsemu_core::host;
+#[allow(unused_imports)]
+use rsemu_core::machine;
+#[allow(unused_imports)]
+pub(crate) mod dev {
+    pub(crate) use rsemu_core::dev::*;
+    pub(crate) use rsemu_core::dt::fdt;
+    #[cfg(test)]
+    pub(crate) use rsemu_dev_apple as apple;
+    #[cfg(test)]
+    pub(crate) use rsemu_dev_apple::*;
+    #[cfg(test)]
+    pub(crate) use rsemu_dev_nes as nes;
+    #[cfg(test)]
+    pub(crate) use rsemu_dev_nes::*;
+    #[cfg(test)]
+    pub(crate) use rsemu_dev_pc as pc;
+    #[cfg(test)]
+    pub(crate) use rsemu_dev_pc::*;
+}
 
 pub mod abi;
 mod common;
-mod compose;
 pub mod header;
 mod provider;
 

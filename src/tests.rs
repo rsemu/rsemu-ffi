@@ -57,10 +57,10 @@
 //! constructible in Rust, because they are just numbers and pointers, and each
 //! one is asserted to produce a status rather than a crash.
 
+use ::core::ffi::c_char;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::ffi::c_char;
 
 use crate::ffi::abi::{RSEMU_ABI_VERSION, RSEMU_INVALID_HANDLE, RSEMU_RESET_COLD, RsemuStatus};
 use crate::ffi::header;
@@ -230,7 +230,7 @@ fn error_of(handle: Handle) -> String {
     // both pointers are into live locals.
     unsafe {
         let mut len = 0usize;
-        let status = rsemu_last_error(handle, core::ptr::null_mut(), &raw mut len);
+        let status = rsemu_last_error(handle, ::core::ptr::null_mut(), &raw mut len);
         if status == RsemuStatus::Ok as Status {
             return String::new();
         }
@@ -336,11 +336,11 @@ fn strerror_answers_every_code_and_survives_a_bogus_one() {
     for status in RsemuStatus::ALL {
         // SAFETY: `rsemu_strerror` takes an integer and returns a pointer into
         // static storage; reading it as a `CStr` is what the header documents.
-        let text = unsafe { core::ffi::CStr::from_ptr(rsemu_strerror(status as i32)) };
+        let text = unsafe { ::core::ffi::CStr::from_ptr(rsemu_strerror(status as i32)) };
         assert!(!text.to_bytes().is_empty(), "{status:?} has no message");
     }
     // SAFETY: as above; the ABI promises a valid pointer for any input.
-    let text = unsafe { core::ffi::CStr::from_ptr(rsemu_strerror(12345)) };
+    let text = unsafe { ::core::ffi::CStr::from_ptr(rsemu_strerror(12345)) };
     assert_eq!(text.to_str(), Ok("unknown status"));
 }
 
@@ -355,7 +355,7 @@ fn a_zero_capacity_is_a_length_query() {
     unsafe {
         let mut len = 0usize;
         assert_eq!(
-            rsemu_build_info(core::ptr::null_mut(), &raw mut len),
+            rsemu_build_info(::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::BufferTooSmall as Status
         );
         assert!(len > 0, "the length is written even when the copy fails");
@@ -374,7 +374,7 @@ fn a_zero_capacity_is_a_length_query() {
 fn a_null_out_len_is_reported_rather_than_dereferenced() {
     // SAFETY: deliberately passing the null the ABI documents as an error; the
     // point of the call is that it returns instead of faulting.
-    let status = unsafe { rsemu_build_info(core::ptr::null_mut(), core::ptr::null_mut()) };
+    let status = unsafe { rsemu_build_info(::core::ptr::null_mut(), ::core::ptr::null_mut()) };
     assert_eq!(status, RsemuStatus::NullPointer as Status);
 }
 
@@ -384,7 +384,7 @@ fn a_buffer_one_byte_short_is_refused_rather_than_truncated() {
     // capacity of `buf`, which is what makes the refusal meaningful.
     unsafe {
         let mut len = 0usize;
-        rsemu_build_info(core::ptr::null_mut(), &raw mut len);
+        rsemu_build_info(::core::ptr::null_mut(), &raw mut len);
         let short = len - 1;
         let mut buf = vec![0xAAu8; short];
         let mut cap = short;
@@ -445,7 +445,7 @@ fn a_use_after_free_is_an_error_and_not_a_crash() {
         );
         let mut len = 0usize;
         assert_eq!(
-            rsemu_last_error(machine, core::ptr::null_mut(), &raw mut len),
+            rsemu_last_error(machine, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::BadHandle as Status
         );
     }
@@ -468,7 +468,7 @@ fn a_handle_of_the_wrong_kind_is_an_error() {
             rsemu_config_machine(
                 machine,
                 name.as_ptr().cast::<c_char>(),
-                core::ptr::null(),
+                ::core::ptr::null(),
                 0
             ),
             RsemuStatus::BadHandle as Status
@@ -505,7 +505,7 @@ fn a_slot_name_that_is_not_utf8_is_refused() {
     unsafe {
         let cfg = rsemu_config_new();
         let bad = [0xffu8, 0xfe, 0x00];
-        let status = rsemu_config_media(cfg, bad.as_ptr().cast::<c_char>(), core::ptr::null(), 0);
+        let status = rsemu_config_media(cfg, bad.as_ptr().cast::<c_char>(), ::core::ptr::null(), 0);
         assert_eq!(status, RsemuStatus::InvalidInput as Status);
         assert_eq!(rsemu_free(cfg), RsemuStatus::Ok as Status);
     }
@@ -518,7 +518,7 @@ fn a_null_identifier_is_refused() {
     unsafe {
         let cfg = rsemu_config_new();
         assert_eq!(
-            rsemu_config_machine(cfg, core::ptr::null(), core::ptr::null(), 0),
+            rsemu_config_machine(cfg, ::core::ptr::null(), ::core::ptr::null(), 0),
             RsemuStatus::NullPointer as Status
         );
         assert_eq!(rsemu_free(cfg), RsemuStatus::Ok as Status);
@@ -535,7 +535,7 @@ fn a_null_source_with_a_length_is_refused() {
         let cfg = rsemu_config_new();
         let name = cstring("nes-ntsc");
         assert_eq!(
-            rsemu_config_machine(cfg, name.as_ptr().cast::<c_char>(), core::ptr::null(), 16),
+            rsemu_config_machine(cfg, name.as_ptr().cast::<c_char>(), ::core::ptr::null(), 16),
             RsemuStatus::NullPointer as Status
         );
         assert_eq!(rsemu_free(cfg), RsemuStatus::Ok as Status);
@@ -590,7 +590,7 @@ fn a_machine_builds_runs_and_hashes() {
 
         let mut len = 0usize;
         assert_eq!(
-            rsemu_machine_space_name(machine, 0, core::ptr::null_mut(), &raw mut len),
+            rsemu_machine_space_name(machine, 0, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::BufferTooSmall as Status
         );
         let mut buf = vec![0u8; len];
@@ -601,7 +601,7 @@ fn a_machine_builds_runs_and_hashes() {
         assert_eq!(String::from_utf8(buf).expect("UTF-8"), "mem");
 
         assert_eq!(
-            rsemu_machine_space_name(machine, 7, core::ptr::null_mut(), &raw mut len),
+            rsemu_machine_space_name(machine, 7, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::InvalidInput as Status
         );
 
@@ -647,12 +647,12 @@ fn guest_memory_round_trips_by_copy() {
     unsafe {
         let written = [0xde, 0xad, 0xbe, 0xef];
         assert_eq!(
-            rsemu_machine_write(machine, core::ptr::null(), 0x100, written.as_ptr(), 4),
+            rsemu_machine_write(machine, ::core::ptr::null(), 0x100, written.as_ptr(), 4),
             RsemuStatus::Ok as Status
         );
         let mut read = [0u8; 4];
         assert_eq!(
-            rsemu_machine_read(machine, core::ptr::null(), 0x100, read.as_mut_ptr(), 4),
+            rsemu_machine_read(machine, ::core::ptr::null(), 0x100, read.as_mut_ptr(), 4),
             RsemuStatus::Ok as Status
         );
         assert_eq!(read, written);
@@ -688,7 +688,7 @@ fn guest_memory_round_trips_by_copy() {
         // A zero-length access with a null buffer is the empty access, not an
         // error: `(NULL, 0)` is the convention's empty blob.
         assert_eq!(
-            rsemu_machine_write(machine, core::ptr::null(), 0, core::ptr::null(), 0),
+            rsemu_machine_write(machine, ::core::ptr::null(), 0, ::core::ptr::null(), 0),
             RsemuStatus::Ok as Status
         );
 
@@ -703,7 +703,7 @@ fn a_snapshot_round_trips_through_the_boundary() {
     unsafe {
         let marker = [1u8, 2, 3, 4];
         assert_eq!(
-            rsemu_machine_write(machine, core::ptr::null(), 0x40, marker.as_ptr(), 4),
+            rsemu_machine_write(machine, ::core::ptr::null(), 0x40, marker.as_ptr(), 4),
             RsemuStatus::Ok as Status
         );
         let mut before = 0u64;
@@ -714,7 +714,7 @@ fn a_snapshot_round_trips_through_the_boundary() {
 
         let mut len = 0usize;
         assert_eq!(
-            rsemu_machine_save(machine, core::ptr::null_mut(), &raw mut len),
+            rsemu_machine_save(machine, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::BufferTooSmall as Status
         );
         let mut snapshot = vec![0u8; len];
@@ -726,7 +726,7 @@ fn a_snapshot_round_trips_through_the_boundary() {
         // Scribble over the marker, then put the snapshot back.
         let noise = [9u8, 9, 9, 9];
         assert_eq!(
-            rsemu_machine_write(machine, core::ptr::null(), 0x40, noise.as_ptr(), 4),
+            rsemu_machine_write(machine, ::core::ptr::null(), 0x40, noise.as_ptr(), 4),
             RsemuStatus::Ok as Status
         );
         assert_eq!(
@@ -736,7 +736,7 @@ fn a_snapshot_round_trips_through_the_boundary() {
 
         let mut read = [0u8; 4];
         assert_eq!(
-            rsemu_machine_read(machine, core::ptr::null(), 0x40, read.as_mut_ptr(), 4),
+            rsemu_machine_read(machine, ::core::ptr::null(), 0x40, read.as_mut_ptr(), 4),
             RsemuStatus::Ok as Status
         );
         assert_eq!(read, marker);
@@ -829,7 +829,7 @@ machine "sized" {
         // open-bus policy answers instead of RAM.
         let mut byte = [0u8; 1];
         assert_eq!(
-            rsemu_machine_read(machine, core::ptr::null(), 0x7ff, byte.as_mut_ptr(), 1),
+            rsemu_machine_read(machine, ::core::ptr::null(), 0x7ff, byte.as_mut_ptr(), 1),
             RsemuStatus::Ok as Status
         );
         assert_eq!(rsemu_free(cfg), RsemuStatus::Ok as Status);
@@ -851,18 +851,18 @@ fn the_catalog_is_readable_by_index() {
             // this loop means.
             let mut len = 0usize;
             assert_eq!(
-                rsemu_catalog_name(index, core::ptr::null_mut(), &raw mut len),
+                rsemu_catalog_name(index, ::core::ptr::null_mut(), &raw mut len),
                 RsemuStatus::BufferTooSmall as Status
             );
             assert!(len > 0);
         }
         let mut len = 0usize;
         assert_eq!(
-            rsemu_catalog_name(count, core::ptr::null_mut(), &raw mut len),
+            rsemu_catalog_name(count, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::InvalidInput as Status
         );
         assert_eq!(
-            rsemu_catalog_media(count, 0, core::ptr::null_mut(), &raw mut len),
+            rsemu_catalog_media(count, 0, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::InvalidInput as Status
         );
     }
@@ -884,7 +884,7 @@ fn a_catalog_machine_builds_from_its_name_alone() {
         let cfg = rsemu_config_new();
         let name = cstring("apple1");
         assert_eq!(
-            rsemu_config_machine(cfg, name.as_ptr().cast::<c_char>(), core::ptr::null(), 0),
+            rsemu_config_machine(cfg, name.as_ptr().cast::<c_char>(), ::core::ptr::null(), 0),
             RsemuStatus::Ok as Status
         );
         let mut machine: Handle = 0;
@@ -993,7 +993,7 @@ fn the_two_processor_at_builds_on_the_built_in_firmware() {
         let cfg = rsemu_config_new();
         let name = cstring("pc-at-smp");
         assert_eq!(
-            rsemu_config_machine(cfg, name.as_ptr().cast::<c_char>(), core::ptr::null(), 0),
+            rsemu_config_machine(cfg, name.as_ptr().cast::<c_char>(), ::core::ptr::null(), 0),
             RsemuStatus::Ok as Status
         );
         for slot in entry.media {
@@ -1002,7 +1002,7 @@ fn the_two_processor_at_builds_on_the_built_in_firmware() {
             }
             let slot = cstring(slot);
             assert_eq!(
-                rsemu_config_media(cfg, slot.as_ptr().cast::<c_char>(), core::ptr::null(), 0),
+                rsemu_config_media(cfg, slot.as_ptr().cast::<c_char>(), ::core::ptr::null(), 0),
                 RsemuStatus::Ok as Status
             );
         }
