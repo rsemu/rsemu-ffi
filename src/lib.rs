@@ -244,6 +244,8 @@ pub mod abi;
 mod common;
 pub mod header;
 mod provider;
+#[cfg(test)]
+mod test_provider;
 
 #[cfg(test)]
 mod tests;
