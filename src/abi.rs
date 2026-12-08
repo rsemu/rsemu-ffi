@@ -118,9 +118,11 @@ impl RsemuStatus {
     ///
     /// Deliberately without a catch-all arm. [`Error`](crate::core::Error) and
     /// [`BusError`](crate::core::BusError) are `#[non_exhaustive]` to the
-    /// world and exhaustive in here, so a variant added later stops the build
-    /// on this line — which is where the question "what does C call this?"
-    /// belongs. A `_` arm would answer it silently and wrongly.
+    /// world, and since the split this crate is part of the world: the match
+    /// cannot be exhaustive. A variant rsemu-core adds later reaches the
+    /// wildcard, which panics rather than answer "what does C call this?"
+    /// silently and wrongly; the boundary turns the panic into
+    /// `RSEMU_PANIC`, and the fix is an arm here.
     pub(super) fn of(error: &crate::core::Error) -> RsemuStatus {
         use crate::core::BusError;
         use crate::core::Error;
@@ -137,7 +139,7 @@ impl RsemuStatus {
             Error::Bus(BusError::Retry) => RsemuStatus::BusRetry,
             Error::Accel(_) => RsemuStatus::Accel,
             Error::Spin(_) => RsemuStatus::Spin,
-            _ => panic!("every variant of this enum is matched above"),
+            _ => panic!("an rsemu-core error this ABI has no status for yet"),
         }
     }
 

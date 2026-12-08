@@ -481,7 +481,7 @@ mod tests {
     /// they are Rust functions taking Rust types — nothing C can call.
     #[test]
     fn nothing_outside_abi_rs_is_exported_to_c() {
-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ffi"));
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
         let mut offenders: Vec<String> = Vec::new();
         const PROVIDER_HOOKS: [&str; 2] = [
             "fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog> {",
