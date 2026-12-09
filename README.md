@@ -1,5 +1,10 @@
 # rsemu-ffi
 
+[![CI](https://github.com/rsemu/rsemu-ffi/actions/workflows/ci.yml/badge.svg)](https://github.com/rsemu/rsemu-ffi/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/rsemu-ffi.svg)](https://crates.io/crates/rsemu-ffi)
+[![docs.rs](https://img.shields.io/docsrs/rsemu-ffi)](https://docs.rs/rsemu-ffi)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 C ABI for the rsemu emulator over a caller-provided machine catalog.
 
 Part of [rsemu](https://github.com/rsemu/rsemu), a multiplatform emulator in
