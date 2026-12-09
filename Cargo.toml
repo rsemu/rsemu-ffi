@@ -3,7 +3,7 @@ name          = "rsemu-ffi"
 version       = "0.1.0"
 edition       = "2024"
 # The floor rsemu holds to (its Cargo.toml says why); CI builds on it.
-rust-version  = "1.91"
+rust-version  = "1.95"
 authors       = ["Karpeles Lab Inc."]
 license       = "MIT"
 description   = "C ABI for the rsemu emulator over a caller-provided machine catalog"
