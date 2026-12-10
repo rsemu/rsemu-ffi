@@ -34,12 +34,12 @@ exclude = [
 ]
 
 [dependencies]
-rsemu-core = { version = "0.1", default-features = false }
+rsemu-core = { version = "0.2", default-features = false }
 
 [dev-dependencies]
-rsemu-dev-pc = { version = "0.1", features = ["machine-pc-at-smp", "fw-pcbios"] }
-rsemu-dev-nes = { version = "0.1", features = ["machine-nes"] }
-rsemu-dev-apple = { version = "0.1", features = ["machine-apple1"] }
+rsemu-dev-pc = { version = "0.2", features = ["machine-pc-at-smp", "fw-pcbios"] }
+rsemu-dev-nes = { version = "0.2", features = ["machine-nes"] }
+rsemu-dev-apple = { version = "0.2", features = ["machine-apple1"] }
 
 [features]
 # `std` is a default feature, as in rsemu: `--no-default-features` is the
