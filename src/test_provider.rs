@@ -6,7 +6,7 @@
 use alloc::string::String;
 use std::sync::OnceLock;
 
-use crate::machine::Catalog;
+use rsemu_core::machine::Catalog;
 
 static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
@@ -14,7 +14,7 @@ static CATALOG: OnceLock<Catalog> = OnceLock::new();
 // signature; nothing else in the test binary defines it.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog> {
+fn __rsemu_ffi_catalog() -> rsemu_core::Result<&'static Catalog> {
     if let Some(catalog) = CATALOG.get() {
         return Ok(catalog);
     }

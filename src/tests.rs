@@ -62,8 +62,8 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::ffi::abi::{RSEMU_ABI_VERSION, RSEMU_INVALID_HANDLE, RSEMU_RESET_COLD, RsemuStatus};
-use crate::ffi::header;
+use crate::abi::{RSEMU_ABI_VERSION, RSEMU_INVALID_HANDLE, RSEMU_RESET_COLD, RsemuStatus};
+use crate::header;
 
 // ---------------------------------------------------------------------------
 // The C view of the library, declared independently of the Rust items
@@ -305,8 +305,8 @@ fn the_types_have_the_layout_the_header_claims() {
     // `rsemu_handle` is `uint64_t` and `rsemu_status` is an `int32_t`-shaped
     // enum. Both are claims the header makes to a C compiler that is not here
     // to check them, so they are checked here instead.
-    assert_eq!(size_of::<crate::ffi::RsemuHandle>(), size_of::<u64>());
-    assert_eq!(align_of::<crate::ffi::RsemuHandle>(), align_of::<u64>());
+    assert_eq!(size_of::<crate::RsemuHandle>(), size_of::<u64>());
+    assert_eq!(align_of::<crate::RsemuHandle>(), align_of::<u64>());
     assert_eq!(size_of::<RsemuStatus>(), size_of::<i32>());
     assert_eq!(align_of::<RsemuStatus>(), align_of::<i32>());
 
@@ -914,16 +914,10 @@ fn a_catalog_machine_builds_from_its_name_alone() {
 
 #[test]
 fn the_guard_turns_a_panic_into_a_status() {
-    assert_eq!(
-        crate::ffi::common::guard(|| panic!("boom")),
-        RsemuStatus::Panic
-    );
-    assert_eq!(
-        crate::ffi::common::guard(|| RsemuStatus::Ok),
-        RsemuStatus::Ok
-    );
-    assert_eq!(crate::ffi::common::guard_with(7u32, || panic!("boom")), 7);
-    assert_eq!(crate::ffi::common::guard_with(7u32, || 3), 3);
+    assert_eq!(crate::common::guard(|| panic!("boom")), RsemuStatus::Panic);
+    assert_eq!(crate::common::guard(|| RsemuStatus::Ok), RsemuStatus::Ok);
+    assert_eq!(crate::common::guard_with(7u32, || panic!("boom")), 7);
+    assert_eq!(crate::common::guard_with(7u32, || 3), 3);
 }
 
 #[test]
@@ -932,7 +926,7 @@ fn a_panicked_machine_is_poisoned_rather_than_run_again() {
     // The panic is provoked through the real call path rather than simulated,
     // so what is tested is the poisoning `with_machine` does and not a flag
     // set by hand. The unwind is caught, so the harness only sees the message.
-    let status = crate::ffi::common::with_machine(machine, |_| panic!("a device gave up"));
+    let status = crate::common::with_machine(machine, |_| panic!("a device gave up"));
     assert_eq!(status, RsemuStatus::Panic);
 
     // SAFETY: the handle is live; the calls are the ones a caller would make
@@ -961,11 +955,11 @@ fn a_freed_handle_leaves_the_table() {
     // count is nobody's to assert — but the entry this test made must be gone,
     // which is what stops the table growing for the life of an embedder.
     let machine = demo();
-    let occupied = crate::ffi::common::live();
+    let occupied = crate::common::live();
     // SAFETY: the handle is live and freed exactly once.
     unsafe { assert_eq!(rsemu_free(machine), RsemuStatus::Ok as Status) };
     assert!(occupied >= 1);
-    assert!(crate::ffi::common::lookup(machine).is_none());
+    assert!(crate::common::lookup(machine).is_none());
 }
 
 /// The two-processor AT builds from its name alone, on rsemu's own BIOS.

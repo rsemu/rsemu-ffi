@@ -14,13 +14,13 @@ use ::core::ffi::c_char;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::core::device::ResetKind;
-use crate::core::space::MemAttrs;
-use crate::ffi::common::{
+use crate::common::{
     Body, Config, Running, cstr, cstr_opt, guard, guard_with, insert, lookup, out_write, remove,
     set_error, slice, slice_mut, with_config, with_machine,
 };
-use crate::machine::{Catalog, Machine};
+use rsemu_core::device::ResetKind;
+use rsemu_core::machine::{Catalog, Machine};
+use rsemu_core::space::MemAttrs;
 
 // ---------------------------------------------------------------------------
 // Types and constants
@@ -58,8 +58,8 @@ pub const RSEMU_RESET_WAKE: i32 = 3;
 ///
 /// The numeric values are part of the ABI and do not change. The first three
 /// match `purecrypto` and `kataan` exactly; the rest are one code per
-/// [`Error`](crate::core::Error) variant, plus one per
-/// [`BusError`](crate::core::BusError) variant so that a caller can retry a
+/// [`Error`](rsemu_core::Error) variant, plus one per
+/// [`BusError`](rsemu_core::BusError) variant so that a caller can retry a
 /// busy access without matching on a message.
 ///
 /// The code says *which kind* of failure; [`rsemu_last_error`] says which one,
@@ -116,16 +116,16 @@ pub enum RsemuStatus {
 impl RsemuStatus {
     /// The code for `error`, losing nothing a code can carry.
     ///
-    /// Deliberately without a catch-all arm. [`Error`](crate::core::Error) and
-    /// [`BusError`](crate::core::BusError) are `#[non_exhaustive]` to the
+    /// Deliberately without a catch-all arm. [`Error`](rsemu_core::Error) and
+    /// [`BusError`](rsemu_core::BusError) are `#[non_exhaustive]` to the
     /// world, and since the split this crate is part of the world: the match
     /// cannot be exhaustive. A variant rsemu-core adds later reaches the
     /// wildcard, which panics rather than answer "what does C call this?"
     /// silently and wrongly; the boundary turns the panic into
     /// `RSEMU_PANIC`, and the fix is an arm here.
-    pub(super) fn of(error: &crate::core::Error) -> RsemuStatus {
-        use crate::core::BusError;
-        use crate::core::Error;
+    pub(super) fn of(error: &rsemu_core::Error) -> RsemuStatus {
+        use rsemu_core::BusError;
+        use rsemu_core::Error;
         match error {
             Error::Config { .. } => RsemuStatus::Config,
             Error::UnknownClass(_) => RsemuStatus::UnknownClass,
@@ -603,7 +603,7 @@ pub unsafe extern "C" fn rsemu_last_error(
 #[unsafe(no_mangle)]
 pub extern "C" fn rsemu_machine_run_ns(machine: RsemuHandle, nanos: u64) -> RsemuStatus {
     with_machine(machine, |m| {
-        m.run_for(crate::core::clock::GlobalTime::from_nanos(nanos))
+        m.run_for(rsemu_core::clock::GlobalTime::from_nanos(nanos))
     })
 }
 
@@ -745,7 +745,7 @@ pub unsafe extern "C" fn rsemu_machine_read(
                 return Ok(());
             };
             if let Err(e) = target.read_bytes(addr, dst, MemAttrs::DEBUG) {
-                return Err(crate::core::Error::Bus(e));
+                return Err(rsemu_core::Error::Bus(e));
             }
             Ok(())
         });
@@ -796,7 +796,7 @@ pub unsafe extern "C" fn rsemu_machine_write(
                 return Ok(());
             };
             if let Err(e) = target.write_bytes(addr, src, MemAttrs::DEBUG) {
-                return Err(crate::core::Error::Bus(e));
+                return Err(rsemu_core::Error::Bus(e));
             }
             Ok(())
         });
@@ -900,7 +900,7 @@ pub unsafe extern "C" fn rsemu_machine_state_hash(
 // ---------------------------------------------------------------------------
 
 /// One catalog entry by index.
-fn catalog_entry(index: u32) -> Option<&'static crate::machine::CatalogEntry> {
+fn catalog_entry(index: u32) -> Option<&'static rsemu_core::machine::CatalogEntry> {
     super::provider::catalog()
         .ok()?
         .machines()
@@ -912,7 +912,7 @@ fn catalog_entry(index: u32) -> Option<&'static crate::machine::CatalogEntry> {
 fn space_of<'a>(
     machine: &'a Machine,
     name: Option<&str>,
-) -> Option<&'a alloc::sync::Arc<crate::core::space::AddressSpace>> {
+) -> Option<&'a alloc::sync::Arc<rsemu_core::space::AddressSpace>> {
     match name {
         Some(name) => machine.space(name),
         None => machine.spaces().first().map(|entry| entry.space()),
@@ -920,7 +920,7 @@ fn space_of<'a>(
 }
 
 /// Turns a configuration into a machine.
-fn build(config: &Config) -> crate::core::Result<Machine> {
+fn build(config: &Config) -> rsemu_core::Result<Machine> {
     let catalog = super::provider::catalog()?;
     let entry = catalog.machine(&config.name);
     let (name, source): (&str, &str) = match &config.source {
@@ -964,7 +964,7 @@ fn build(config: &Config) -> crate::core::Result<Machine> {
     for (key, value) in &config.params {
         options = options.with_param(key.clone(), value.clone());
     }
-    crate::machine::build(name, source, catalog.registry(), &options)
+    rsemu_core::machine::build(name, source, catalog.registry(), &options)
 }
 
 /// The image the catalog carries for `slot` on `machine`, if it carries one.
@@ -974,8 +974,8 @@ fn build(config: &Config) -> crate::core::Result<Machine> {
 /// no file from the user is the difference between an emulator someone can
 /// try and one they cannot. Both come from the catalog — which boards take
 /// generated firmware and which ship built-in images is each family's to say
-/// ([`Catalog::add_generated_firmware`](crate::machine::Catalog::add_generated_firmware),
-/// [`Catalog::add_builtins`](crate::machine::Catalog::add_builtins)), so this
+/// ([`Catalog::add_generated_firmware`](rsemu_core::machine::Catalog::add_generated_firmware),
+/// [`Catalog::add_builtins`](rsemu_core::machine::Catalog::add_builtins)), so this
 /// ABI, the CLI and the browser cannot disagree about it again.
 ///
 /// `file` and `text` are the description being built: rsemu's own BIOS
@@ -1002,7 +1002,7 @@ fn builtin_media(
 }
 
 /// The error for a machine this build does not ship, listing what it does.
-fn unknown_machine(catalog: &Catalog, name: &str) -> crate::core::Error {
+fn unknown_machine(catalog: &Catalog, name: &str) -> rsemu_core::Error {
     use alloc::string::ToString;
 
     let mut message = String::from("no machine named `");
@@ -1014,7 +1014,7 @@ fn unknown_machine(catalog: &Catalog, name: &str) -> crate::core::Error {
     } else {
         message.push_str(&names.join(", "));
     }
-    crate::core::Error::Config {
+    rsemu_core::Error::Config {
         at: "catalog".to_string(),
         message,
     }

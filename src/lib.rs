@@ -120,7 +120,7 @@
 //! a pointer into guest RAM would break that for every target at once, and
 //! would additionally hand out a pointer that the next remap, snapshot restore
 //! or safe point is entitled to invalidate. Both calls use
-//! [`MemAttrs::DEBUG`](crate::core::space::MemAttrs::DEBUG), so reading a
+//! [`MemAttrs::DEBUG`](rsemu_core::space::MemAttrs::DEBUG), so reading a
 //! device register through this ABI does not pop a FIFO or clear a status bit
 //! — the same contract the gdb stub and the monitor get.
 //!
@@ -154,10 +154,10 @@
 //!
 //! # Errors
 //!
-//! `CLAUDE.md` mandates one crate-level [`Error`](crate::core::Error) and C has no
+//! `CLAUDE.md` mandates one crate-level [`Error`](rsemu_core::Error) and C has no
 //! enums with payloads, so the mapping is split in two and loses nothing:
 //! [`RsemuStatus`] carries the *class* — one code per `Error` variant, and one
-//! per [`BusError`](crate::core::BusError) variant, so a caller can retry on
+//! per [`BusError`](rsemu_core::BusError) variant, so a caller can retry on
 //! `RSEMU_BUS_RETRY` without matching on a string — and [`rsemu_last_error`]
 //! carries the `Display` text, which for a configuration error is the
 //! `file:line:col` and the caret §5 promises. The text is written into the
@@ -212,37 +212,6 @@ extern crate alloc;
 /// Package version of this crate, for recording the build alongside a snapshot.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-// Path-preserving imports (rsemu docs/split/design.md §1.1). The code here
-// moved out of the rsemu monolith and still names `crate::core::…`,
-// `crate::dev::…` and so on; these resolve those paths to the crates that
-// hold them now. Transitional: the paths can be rewritten to the direct form
-// at leisure.
-#[allow(unused_imports)]
-use crate as ffi;
-#[allow(unused_imports)]
-use rsemu_core as core;
-#[allow(unused_imports)]
-use rsemu_core::host;
-#[allow(unused_imports)]
-use rsemu_core::machine;
-#[allow(unused_imports)]
-pub(crate) mod dev {
-    pub(crate) use rsemu_core::dev::*;
-    pub(crate) use rsemu_core::dt::fdt;
-    #[cfg(test)]
-    pub(crate) use rsemu_dev_apple as apple;
-    #[cfg(test)]
-    pub(crate) use rsemu_dev_apple::*;
-    #[cfg(test)]
-    pub(crate) use rsemu_dev_nes as nes;
-    #[cfg(test)]
-    pub(crate) use rsemu_dev_nes::*;
-    #[cfg(test)]
-    pub(crate) use rsemu_dev_pc as pc;
-    #[cfg(test)]
-    pub(crate) use rsemu_dev_pc::*;
-}
-
 pub mod abi;
 mod common;
 pub mod header;
@@ -256,4 +225,4 @@ mod tests;
 // A glob rather than a list: `abi` is the ABI by definition, so an entry point
 // that exists there and not here would be a re-export that went stale rather
 // than a deliberate omission.
-pub use crate::ffi::abi::*;
+pub use crate::abi::*;

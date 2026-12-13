@@ -15,9 +15,9 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::core::sync::{Global, LockRank};
-use crate::ffi::abi::{RsemuHandle, RsemuStatus};
-use crate::machine::Machine;
+use crate::abi::{RsemuHandle, RsemuStatus};
+use rsemu_core::machine::Machine;
+use rsemu_core::sync::{Global, LockRank};
 
 // ---------------------------------------------------------------------------
 // The panic guard
@@ -291,7 +291,7 @@ pub(super) fn live() -> usize {
 /// the machine poisoned if the body panicked.
 pub(super) fn with_machine(
     handle: RsemuHandle,
-    f: impl FnOnce(&mut Machine) -> Result<(), crate::core::Error>,
+    f: impl FnOnce(&mut Machine) -> Result<(), rsemu_core::Error>,
 ) -> RsemuStatus {
     guard(|| {
         let Some(slot) = lookup(handle) else {

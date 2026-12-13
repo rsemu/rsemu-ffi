@@ -33,7 +33,7 @@
 
 use alloc::string::String;
 
-use crate::machine::Catalog;
+use rsemu_core::machine::Catalog;
 
 // SAFETY: both symbols are defined exactly once, by the library this module is
 // linked into, with exactly these Rust signatures (rsemu's own definitions are
@@ -42,12 +42,12 @@ use crate::machine::Catalog;
 // construction of the definitions, and neither has a precondition — hence
 // `safe fn`.
 unsafe extern "Rust" {
-    safe fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog>;
+    safe fn __rsemu_ffi_catalog() -> rsemu_core::Result<&'static Catalog>;
     safe fn __rsemu_ffi_build_info() -> String;
 }
 
 /// The catalog the ABI serves.
-pub(super) fn catalog() -> crate::core::Result<&'static Catalog> {
+pub(super) fn catalog() -> rsemu_core::Result<&'static Catalog> {
     __rsemu_ffi_catalog()
 }
 

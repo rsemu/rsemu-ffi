@@ -181,7 +181,7 @@ fn ascii(text: &str) -> String {
 
 /// A rustdoc line as C prose: intra-doc links flattened, headings unwound.
 ///
-/// `[`rsemu_free`]` and ``[`Error`](crate::core::Error)`` both become `` `…` ``,
+/// `[`rsemu_free`]` and ``[`Error`](rsemu_core::Error)`` both become `` `…` ``,
 /// because a C reader has no rustdoc to follow the link into.
 fn plain(text: &str) -> String {
     let text = match text.strip_prefix("# ") {
@@ -484,7 +484,7 @@ mod tests {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
         let mut offenders: Vec<String> = Vec::new();
         const PROVIDER_HOOKS: [&str; 2] = [
-            "fn __rsemu_ffi_catalog() -> crate::core::Result<&'static Catalog> {",
+            "fn __rsemu_ffi_catalog() -> rsemu_core::Result<&'static Catalog> {",
             "fn __rsemu_ffi_build_info() -> String {",
         ];
         for entry in std::fs::read_dir(dir).expect("src/ffi is readable") {
@@ -527,7 +527,7 @@ mod tests {
     #[test]
     fn every_status_code_reaches_the_header() {
         let generated = generate();
-        for status in crate::ffi::abi::RsemuStatus::ALL {
+        for status in crate::abi::RsemuStatus::ALL {
             let name = screaming(&format!("{status:?}"));
             assert!(
                 generated.contains(&format!("{name} = {},", status as i32)),
@@ -548,7 +548,7 @@ mod tests {
     fn doc_links_flatten() {
         assert_eq!(plain("see [`rsemu_free`] first"), "see `rsemu_free` first");
         assert_eq!(
-            plain("one [`Error`](crate::core::Error) enum"),
+            plain("one [`Error`](rsemu_core::Error) enum"),
             "one `Error` enum"
         );
         assert_eq!(plain("# Safety"), "Safety:");
