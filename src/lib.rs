@@ -1,4 +1,7 @@
 //! The C ABI (`ROADMAP.md` §2, phase 9).
+
+// Keep the summary when this component is disabled. The links below need its API.
+#![cfg(feature = "ffi")]
 //!
 //! The third of the tri-modal shape `purecrypto` and `kataan` established: a
 //! Rust library, a C library, and a binary. Embedding rsemu into somebody
@@ -203,7 +206,6 @@
 //! use, because `src/wasm.rs` established it for this crate first and one C ABI
 //! wearing two prefixes would be worse than a long one.
 #![allow(unsafe_code)]
-#![cfg(feature = "ffi")]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 

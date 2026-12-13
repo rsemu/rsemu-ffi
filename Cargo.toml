@@ -34,7 +34,7 @@ exclude = [
 ]
 
 [dependencies]
-rsemu-core = { version = "0.2", default-features = false }
+rsemu-core = { version = "0.2", default-features = false, optional = true }
 
 [dev-dependencies]
 rsemu-dev-pc = { version = "0.2", features = ["machine-pc-at-smp", "fw-pcbios"] }
@@ -60,7 +60,7 @@ default = ["std", "ffi"]
 # dependency policy does not have room for one. Needs `std`: containing a panic
 # at the boundary is `std::panic::catch_unwind`, and an embedder that wants
 # RSEMU_PANIC rather than an abort must link an unwinding build.
-ffi = ["std"]
+ffi = ["dep:rsemu-core", "std"]
 
 # The name `fw-pcbios`, which `rsemu-fw-pcbios` owns: a flag here, because the code
 # here checks it; `rsemu-fw-pcbios` turns it on in this crate where it depends on it.
@@ -72,11 +72,11 @@ machine-apple1 = []
 
 # The name `machine-pc-at-smp`, which `rsemu-dev-pc` owns: a flag here, because the code
 # here checks it; `rsemu-dev-pc` turns it on in this crate where it depends on it.
-machine-pc-at-smp = ["rsemu-core/dev-medium"]
+machine-pc-at-smp = ["rsemu-core?/dev-medium"]
 
 # Pulls in `std`. Without it the crate is `no_std + alloc`, which CI builds on
 # every commit — the emulation core must never depend on `std` (ROADMAP.md §0).
-std = ["rsemu-core/std"]
+std = ["rsemu-core?/std"]
 
 [lints.rust]
 # Scoped `#[allow(unsafe_code)]` only in the subsystems rsemu's CLAUDE.md lists.
