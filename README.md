@@ -51,6 +51,22 @@ Register any board families before publishing the catalog. See the
 for an example that handles registration errors. The default `ffi`
 feature enables `std`. Use `rsemu_ffi::header::generate()` for the C header.
 
+## Scheduling and checkpoints
+
+Use `rsemu_machine_run_ns(vm, duration)` for a relative advance.
+Use `rsemu_machine_run_until_ns(vm, deadline)` for an absolute guest time.
+For example, running to 1,000,000 ns, saving, restoring and running to
+2,000,000 ns gives the same final clock as one 2 ms run. Each relative
+duration rounds down independently, which can leave the last scheduler
+round pending. An absolute deadline already reached does nothing.
+
+Call `rsemu_machine_save` with zero capacity to obtain the required
+length. Keep the machine stopped between that call and the write.
+A short buffer is left untouched and the required length is reported.
+Loading a snapshot temporarily holds a backup of the current state in
+case a device rejects its data. Check the return code and use
+`rsemu_last_error` to detect a failed recovery.
+
 ## Developing
 
 Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands

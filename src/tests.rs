@@ -106,6 +106,7 @@ unsafe extern "C" {
     fn rsemu_free(handle: Handle) -> Status;
     fn rsemu_last_error(handle: Handle, out: *mut c_char, out_len: *mut usize) -> Status;
     fn rsemu_machine_run_ns(machine: Handle, nanos: u64) -> Status;
+    fn rsemu_machine_run_until_ns(machine: Handle, nanos: u64) -> Status;
     fn rsemu_machine_now_ns(machine: Handle, out: *mut u64) -> Status;
     fn rsemu_machine_reset(machine: Handle, kind: Status) -> Status;
     fn rsemu_machine_space_count(machine: Handle, out: *mut u32) -> Status;
@@ -159,6 +160,7 @@ const PROTOTYPES: &[&str] = &[
     "rsemu_status rsemu_free(rsemu_handle handle);",
     "rsemu_status rsemu_last_error(rsemu_handle handle, char *out, size_t *out_len);",
     "rsemu_status rsemu_machine_run_ns(rsemu_handle machine, uint64_t nanos);",
+    "rsemu_status rsemu_machine_run_until_ns(rsemu_handle machine, uint64_t nanos);",
     "rsemu_status rsemu_machine_now_ns(rsemu_handle machine, uint64_t *out);",
     "rsemu_status rsemu_machine_reset(rsemu_handle machine, int32_t kind);",
     "rsemu_status rsemu_machine_space_count(rsemu_handle machine, uint32_t *out);",
@@ -784,6 +786,32 @@ fn a_snapshot_round_trips_through_the_boundary() {
         assert!(!error_of(machine).is_empty());
 
         assert_eq!(rsemu_free(machine), RsemuStatus::Ok as Status);
+    }
+}
+
+#[test]
+fn absolute_deadlines_match_a_single_run_and_never_go_backwards() {
+    let whole = demo();
+    let split = demo();
+    // SAFETY: live handles and writable hash outputs.
+    unsafe {
+        let ok = RsemuStatus::Ok as Status;
+        assert_eq!(rsemu_machine_run_ns(whole, 2_000_000), ok);
+        let mut expected = 0;
+        assert_eq!(rsemu_machine_state_hash(whole, &raw mut expected), ok);
+        assert_eq!(rsemu_machine_run_until_ns(split, 1_000_000), ok);
+        for end in [2_000_000, 2_000_000, 1_000_000, 0] {
+            assert_eq!(rsemu_machine_run_until_ns(split, end), ok);
+            let mut got = 0;
+            assert_eq!(rsemu_machine_state_hash(split, &raw mut got), ok);
+            assert_eq!(got, expected, "deadline {end}");
+        }
+        assert_eq!(rsemu_free(whole), ok);
+        assert_eq!(rsemu_free(split), ok);
+        assert_eq!(
+            rsemu_machine_run_until_ns(split, 3_000_000),
+            RsemuStatus::BadHandle as Status
+        );
     }
 }
 

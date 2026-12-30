@@ -597,9 +597,9 @@ pub unsafe extern "C" fn rsemu_last_error(
 /// same [`rsemu_machine_state_hash`] on any host. How long the call takes is a
 /// property of the host; how far the machine moves is not.
 ///
-/// Additive, so driving a machine in slices and driving it in one call reach
-/// the same place. That is what lets an embedder interleave its own work
-/// without changing the result.
+/// Each duration is rounded down separately to the virtual clock's
+/// resolution. Use [`rsemu_machine_run_until_ns`] for exact agreement
+/// with one uninterrupted run when driving a machine in slices.
 #[unsafe(no_mangle)]
 pub extern "C" fn rsemu_machine_run_ns(machine: RsemuHandle, nanos: u64) -> RsemuStatus {
     with_machine(machine, |m| {
@@ -607,7 +607,23 @@ pub extern "C" fn rsemu_machine_run_ns(machine: RsemuHandle, nanos: u64) -> Rsem
     })
 }
 
-/// Writes how far the machine has run, in nanoseconds of virtual time.
+/// Advances to an absolute time in nanoseconds since the virtual clock
+/// started. A deadline already reached leaves the machine unchanged.
+///
+/// Use this after a snapshot load or to step through a series of absolute
+/// deadlines. For example, running to 1000000 and then to 2000000 reaches
+/// the same state as running directly to 2000000 on a deterministic
+/// machine with the same inputs.
+#[unsafe(no_mangle)]
+pub extern "C" fn rsemu_machine_run_until_ns(machine: RsemuHandle, nanos: u64) -> RsemuStatus {
+    with_machine(machine, |m| {
+        m.run_until(rsemu_core::clock::GlobalTime::from_nanos(nanos))
+    })
+}
+
+/// Writes elapsed virtual time in whole nanoseconds, rounded down.
+/// Converting to and from the internal clock can lose one nanosecond.
+/// Keep the original deadline when scheduling the next absolute step.
 ///
 /// # Safety
 ///
