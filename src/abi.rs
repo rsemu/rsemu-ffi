@@ -15,8 +15,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::common::{
-    Body, Config, Running, cstr, cstr_opt, guard, guard_with, insert, lookup, out_write, remove,
-    set_error, slice, slice_mut, with_config, with_machine,
+    Body, Config, Output, Running, cstr, cstr_opt, guard, guard_with, insert, lookup, out_write,
+    remove, set_error, slice, slice_mut, with_config, with_machine,
 };
 use rsemu_core::device::ResetKind;
 use rsemu_core::machine::{Catalog, Machine};
@@ -817,7 +817,9 @@ pub unsafe extern "C" fn rsemu_machine_write(
 /// Follows the buffer convention: call it once with a zero capacity to learn
 /// the size, then again with a buffer that big. The snapshot is
 /// self-describing and versioned; [`rsemu_machine_load`] restores it into a
-/// machine built from the same description.
+/// machine built from the same description. A short buffer is left
+/// untouched. Keep the machine stopped between the two calls since
+/// another step may change the size.
 ///
 /// # Safety
 ///
@@ -831,11 +833,17 @@ pub unsafe extern "C" fn rsemu_machine_save(
 ) -> RsemuStatus {
     let mut status = RsemuStatus::Ok;
     let outcome = with_machine(machine, |m| {
-        let bytes = m.save()?;
-        // SAFETY: forwarded verbatim to the shared helper, whose contract is
-        // the one this function documents; the caller upholds it.
-        status = unsafe { out_write(&bytes, out, out_len) };
-        Ok(())
+        let snapshot = m.save_buffered()?;
+        let len = snapshot.encoded_len()?;
+        // SAFETY: the caller guarantees the buffer and capacity word
+        // remain valid and exclusive for the duration of this call.
+        match unsafe { Output::reserve(len, out, out_len) } {
+            Ok(mut dst) => snapshot.write_to(&mut dst),
+            Err(error) => {
+                status = error;
+                Ok(())
+            }
+        }
     });
     if outcome == RsemuStatus::Ok {
         status
@@ -848,7 +856,9 @@ pub unsafe extern "C" fn rsemu_machine_save(
 ///
 /// The machine must have been built from the same description: a snapshot
 /// records the shape it was taken from and a mismatch is reported rather than
-/// half-applied.
+/// half-applied. After initial validation the loader keeps a temporary
+/// backup, including RAM, to recover if a device rejects its payload.
+/// If recovery itself fails, the error message reports both failures.
 ///
 /// # Safety
 ///
@@ -865,7 +875,7 @@ pub unsafe extern "C" fn rsemu_machine_load(
         let Some(src) = (unsafe { slice(bytes, len) }) else {
             return RsemuStatus::NullPointer;
         };
-        with_machine(machine, |m| m.load(src))
+        with_machine(machine, |m| m.load_with_rollback(src))
     })
 }
 

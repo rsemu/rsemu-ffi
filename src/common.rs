@@ -8,6 +8,7 @@
 //! function lives anywhere else — the invariant that makes "the header is
 //! generated from one file" true rather than aspirational.
 
+use ::core::mem::MaybeUninit;
 use ::core::sync::atomic::{AtomicU64, Ordering};
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
@@ -128,41 +129,69 @@ pub(super) unsafe fn cstr_opt<'a>(
 // The output-buffer convention
 // ---------------------------------------------------------------------------
 
+/// The caller's storage may be uninitialized, including storage returned
+/// by malloc. Only initialized bytes are copied out. Reserve the whole
+/// encoding before emitting its first byte.
+pub(super) struct Output<'a>(&'a mut [MaybeUninit<u8>]);
+
+impl<'a> Output<'a> {
+    /// # Safety
+    ///
+    /// `out_len` must be null or point to a live capacity word. If the
+    /// capacity covers `len` and `out` is non-null, it must be writable
+    /// and exclusive for `len` bytes for the duration of the borrow.
+    pub(super) unsafe fn reserve(
+        len: usize,
+        out: *mut u8,
+        out_len: *mut usize,
+    ) -> Result<Self, RsemuStatus> {
+        if out_len.is_null() {
+            return Err(RsemuStatus::NullPointer);
+        }
+        // SAFETY: the caller supplies a live capacity word. Write the
+        // required length even when the buffer turns out to be too short.
+        let cap = unsafe { out_len.replace(len) };
+        if cap < len || len > isize::MAX as usize {
+            return Err(RsemuStatus::BufferTooSmall);
+        }
+        if len == 0 {
+            return Ok(Self(&mut []));
+        }
+        if out.is_null() {
+            return Err(RsemuStatus::NullPointer);
+        }
+        // SAFETY: the caller provides the checked extent for 'a, the
+        // pointer is non-null, and MaybeUninit<u8> has alignment one.
+        Ok(Self(unsafe {
+            ::core::slice::from_raw_parts_mut(out.cast(), len)
+        }))
+    }
+}
+
+impl rsemu_core::state::Sink for Output<'_> {
+    fn write_all(&mut self, data: &[u8]) -> rsemu_core::Result<()> {
+        let dst = self.0.split_off_mut(..data.len()).ok_or_else(|| {
+            rsemu_core::Error::State("snapshot exceeded its encoded length".into())
+        })?;
+        dst.write_copy_of_slice(data);
+        Ok(())
+    }
+}
+
 /// Copies `data` out under the capacity-in / length-out rule.
-///
-/// `*out_len` is **always** written, whether the copy happened or not, so a
-/// caller that passes a zero capacity learns the size it needs and a caller
-/// whose buffer was too small learns it too. `out` is only dereferenced when
-/// there is something to write and the capacity allows it.
 ///
 /// # Safety
 ///
-/// The caller guarantees `out_len` is either null or points at a writable
-/// `size_t`, and that `out` is writable for `*out_len` bytes.
+/// As [`Output::reserve`], with `len` equal to `data.len()`.
 pub(super) unsafe fn out_write(data: &[u8], out: *mut u8, out_len: *mut usize) -> RsemuStatus {
-    if out_len.is_null() {
-        return RsemuStatus::NullPointer;
+    // SAFETY: the buffer contract is exactly that of this function.
+    match unsafe { Output::reserve(data.len(), out, out_len) } {
+        Ok(dst) => {
+            dst.0.write_copy_of_slice(data);
+            RsemuStatus::Ok
+        }
+        Err(status) => status,
     }
-    // SAFETY: the caller guarantees `out_len` points at a writable `size_t`;
-    // the null case is handled above.
-    let cap = unsafe { *out_len };
-    // SAFETY: same pointer, same guarantee. Written before any early return so
-    // that a caller who gets `BufferTooSmall` always learns the length.
-    unsafe { *out_len = data.len() };
-    if data.len() > cap {
-        return RsemuStatus::BufferTooSmall;
-    }
-    if data.is_empty() {
-        return RsemuStatus::Ok;
-    }
-    if out.is_null() {
-        return RsemuStatus::NullPointer;
-    }
-    // SAFETY: `data.len() <= cap` was checked, and the caller guarantees `out`
-    // is writable for `cap` bytes. `data` is rsemu's own allocation, so the
-    // two regions cannot overlap.
-    unsafe { ::core::ptr::copy_nonoverlapping(data.as_ptr(), out, data.len()) };
-    RsemuStatus::Ok
 }
 
 // ---------------------------------------------------------------------------

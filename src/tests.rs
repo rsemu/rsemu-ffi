@@ -717,10 +717,34 @@ fn a_snapshot_round_trips_through_the_boundary() {
             rsemu_machine_save(machine, ::core::ptr::null_mut(), &raw mut len),
             RsemuStatus::BufferTooSmall as Status
         );
-        let mut snapshot = vec![0u8; len];
+        let needed = len;
+        let mut snapshot = vec![0x5a; needed + 7];
+        len = needed - 1;
+        assert_eq!(
+            rsemu_machine_save(machine, snapshot.as_mut_ptr(), &raw mut len),
+            RsemuStatus::BufferTooSmall as Status
+        );
+        assert_eq!(len, needed);
+        assert!(snapshot.iter().all(|&byte| byte == 0x5a));
+        assert_eq!(
+            rsemu_machine_save(machine, ::core::ptr::null_mut(), &raw mut len),
+            RsemuStatus::NullPointer as Status
+        );
+        len = snapshot.len();
         assert_eq!(
             rsemu_machine_save(machine, snapshot.as_mut_ptr(), &raw mut len),
             RsemuStatus::Ok as Status
+        );
+
+        assert_eq!(len, needed);
+        assert_eq!(&snapshot[len..], &[0x5a; 7]);
+        snapshot.truncate(len);
+        // The ABI writes the same bytes the Rust API hashes.
+        assert_eq!(
+            before,
+            snapshot.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+            })
         );
 
         // Scribble over the marker, then put the snapshot back.
