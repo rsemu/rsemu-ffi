@@ -10,6 +10,15 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.4](https://github.com/rsemu/rsemu-ffi/compare/v0.2.3...v0.2.4) - 2026-12-30
+
+### Added
+
+- *(ffi)* run to absolute virtual deadlines across snapshot restores
+
+### Other
+
+- *(ffi)* stream saves into caller buffers and recover rejected loads
 ## [0.2.3](https://github.com/rsemu/rsemu-ffi/compare/v0.2.2...v0.2.3) - 2026-12-13
 
 ### Other
