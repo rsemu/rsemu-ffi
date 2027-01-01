@@ -132,6 +132,7 @@ unsafe extern "C" {
     ) -> Status;
     fn rsemu_machine_save(machine: Handle, out: *mut u8, out_len: *mut usize) -> Status;
     fn rsemu_machine_load(machine: Handle, bytes: *const u8, len: usize) -> Status;
+    fn rsemu_machine_diagnostics(machine: Handle, out: *mut c_char, out_len: *mut usize) -> Status;
     fn rsemu_machine_state_hash(machine: Handle, out: *mut u64) -> Status;
 }
 
@@ -172,6 +173,7 @@ const PROTOTYPES: &[&str] = &[
      uint64_t addr, const uint8_t *bytes, size_t len);",
     "rsemu_status rsemu_machine_save(rsemu_handle machine, uint8_t *out, size_t *out_len);",
     "rsemu_status rsemu_machine_load(rsemu_handle machine, const uint8_t *bytes, size_t len);",
+    "rsemu_status rsemu_machine_diagnostics(rsemu_handle machine, char *out, size_t *out_len);",
     "rsemu_status rsemu_machine_state_hash(rsemu_handle machine, uint64_t *out);",
 ];
 
@@ -1061,5 +1063,51 @@ fn the_two_processor_at_builds_on_the_built_in_firmware() {
         );
         assert_eq!(rsemu_free(cfg), RsemuStatus::Ok as Status);
         assert_eq!(rsemu_free(machine), RsemuStatus::Ok as Status);
+    }
+}
+
+#[test]
+fn the_diagnostic_buffer_is_complete_and_read_only() {
+    let machine = demo();
+    let ok = RsemuStatus::Ok as Status;
+    let short = RsemuStatus::BufferTooSmall as Status;
+    // SAFETY: the query uses a null pointer with zero capacity.
+    // Every other buffer and capacity word is live, exclusive and
+    // disjoint. Each nonzero capacity fits in the buffer.
+    unsafe {
+        let (mut before, mut after) = (0, 0);
+        assert_eq!(rsemu_machine_state_hash(machine, &raw mut before), ok);
+        let mut n = 0;
+        assert_eq!(
+            rsemu_machine_diagnostics(machine, ::core::ptr::null_mut(), &raw mut n),
+            short
+        );
+        assert!(n > 0);
+        let mut buf = vec![0xaau8; n + 1];
+        let mut cap = n - 1;
+        assert_eq!(
+            rsemu_machine_diagnostics(machine, buf.as_mut_ptr().cast(), &raw mut cap),
+            short
+        );
+        assert_eq!(cap, n);
+        assert!(buf.iter().all(|b| *b == 0xaa));
+        assert_eq!(
+            rsemu_machine_diagnostics(machine, buf.as_mut_ptr().cast(), &raw mut cap),
+            ok
+        );
+        assert_eq!(cap, n);
+        assert_eq!(buf[n], 0xaa);
+        let text = ::core::str::from_utf8(&buf[..n]).unwrap();
+        assert!(text.starts_with("dram.bytes=4096\n"));
+        assert!(text.contains("\ndram.page_bytes="));
+        // Power-on filled this one-page store before the first sample.
+        assert!(text.ends_with("dram.dirty_pages=1\n"));
+        assert_eq!(rsemu_machine_state_hash(machine, &raw mut after), ok);
+        assert_eq!(before, after);
+        assert_eq!(rsemu_free(machine), ok);
+        assert_eq!(
+            rsemu_machine_diagnostics(machine, buf.as_mut_ptr().cast(), &raw mut cap),
+            RsemuStatus::BadHandle as Status
+        );
     }
 }

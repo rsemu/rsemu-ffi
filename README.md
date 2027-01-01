@@ -67,6 +67,16 @@ Loading a snapshot temporarily holds a backup of the current state in
 case a device rejects its data. Check the return code and use
 `rsemu_last_error` to detect a failed recovery.
 
+## Device diagnostics
+
+`rsemu_machine_diagnostics(machine, out, &len)` writes UTF-8 lines such
+as `dram.dirty_pages=1`. Use the same two-call buffer convention as
+`rsemu_machine_save`. Pass a null buffer and zero length to learn how
+many bytes are needed. A nonempty sample reports `RSEMU_BUFFER_TOO_SMALL`.
+Keep the machine stopped until the second call, or resize and retry
+if the counters have grown. Use the returned length when reading the
+text. There is no final NUL byte.
+
 ## Developing
 
 Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands

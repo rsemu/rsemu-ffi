@@ -895,6 +895,47 @@ pub unsafe extern "C" fn rsemu_machine_load(
     })
 }
 
+/// Samples device counters and status at a machine safe point.
+///
+/// Returns UTF-8 text with one `path.name=value` line per field, in
+/// device declaration order, without a trailing NUL. Terminal control
+/// characters are escaped. Fields depend on the devices present. A
+/// machine with no diagnostics returns an empty buffer.
+///
+/// Uses the buffer convention. Each call takes a fresh sample. Keep
+/// the machine stopped between sizing and reading or retry if the
+/// required length grows. Reading leaves all counters intact.
+///
+/// # Safety
+///
+/// `out_len` must point at a writable `size_t` holding the capacity of
+/// `out`. The buffer must be writable for that many bytes and separate
+/// from `out_len`. A zero capacity permits a NULL buffer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rsemu_machine_diagnostics(
+    machine: RsemuHandle,
+    out: *mut c_char,
+    out_len: *mut usize,
+) -> RsemuStatus {
+    use ::core::fmt::Write;
+    let mut status = RsemuStatus::Ok;
+    let outcome = with_machine(machine, |m| {
+        let mut text = String::new();
+        for (path, field) in m.diagnostics() {
+            let _ = writeln!(text, "{}.{field}", path.escape_debug());
+        }
+        // SAFETY: the caller provides a live, exclusive capacity word
+        // and output buffer under the same contract as out_write.
+        status = unsafe { out_write(text.as_bytes(), out.cast(), out_len) };
+        Ok(())
+    });
+    if outcome == RsemuStatus::Ok {
+        status
+    } else {
+        outcome
+    }
+}
+
 /// Writes the machine's deterministic state hash.
 ///
 /// Two runs that took the same path produce the same value, on any host and
