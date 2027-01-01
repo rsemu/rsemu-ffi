@@ -41,6 +41,18 @@ pub const RSEMU_INVALID_HANDLE: RsemuHandle = 0;
 /// catch a header that does not match the library it is linked against.
 pub const RSEMU_ABI_VERSION: u32 = 1;
 
+/// Current virtual time, including deferred work.
+pub const RSEMU_TIME_NOW: i32 = 0;
+
+/// End of the most recent completed scheduling round.
+pub const RSEMU_TIME_FRONTIER: i32 = 1;
+
+/// Virtual time beyond the last completed round.
+pub const RSEMU_TIME_DEFERRED: i32 = 2;
+
+/// Configured scheduling quantum.
+pub const RSEMU_TIME_QUANTUM: i32 = 3;
+
 /// Power-on reset: every register returns to its documented reset value.
 pub const RSEMU_RESET_COLD: i32 = 0;
 
@@ -642,6 +654,67 @@ pub unsafe extern "C" fn rsemu_machine_now_ns(machine: RsemuHandle, out: *mut u6
     })
 }
 
+/// Advances to an exact absolute virtual time. Supply whole seconds
+/// and a fraction in units of 2^-64 seconds, as returned by
+/// [`rsemu_machine_time_raw`]. A deadline already reached does nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn rsemu_machine_run_until_raw(
+    machine: RsemuHandle,
+    seconds: u64,
+    fraction: u64,
+) -> RsemuStatus {
+    let raw = (u128::from(seconds) << 64) | u128::from(fraction);
+    with_machine(machine, |m| {
+        m.run_until(rsemu_core::clock::GlobalTime::from_raw(raw))
+    })
+}
+
+/// Reads one exact virtual time without executing pending work.
+/// Select RSEMU_TIME_NOW, RSEMU_TIME_FRONTIER, RSEMU_TIME_DEFERRED
+/// or RSEMU_TIME_QUANTUM. Other selectors return RSEMU_INVALID_INPUT.
+/// The outputs are whole seconds and a fraction in units of 2^-64
+/// seconds. The fraction occupies the low 64 bits of a monitor @count.
+///
+/// # Safety
+///
+/// Supply two distinct, writable uint64_t pointers. Outputs are
+/// unchanged on failure.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rsemu_machine_time_raw(
+    machine: RsemuHandle,
+    kind: i32,
+    seconds: *mut u64,
+    fraction: *mut u64,
+) -> RsemuStatus {
+    if seconds.is_null() || fraction.is_null() {
+        return RsemuStatus::NullPointer;
+    }
+    if seconds == fraction
+        || !matches!(
+            kind,
+            RSEMU_TIME_NOW | RSEMU_TIME_FRONTIER | RSEMU_TIME_DEFERRED | RSEMU_TIME_QUANTUM
+        )
+    {
+        return RsemuStatus::InvalidInput;
+    }
+    with_machine(machine, |m| {
+        let scheduler = m.scheduler();
+        let time = match kind {
+            RSEMU_TIME_NOW => scheduler.now(),
+            RSEMU_TIME_FRONTIER => scheduler.frontier(),
+            RSEMU_TIME_DEFERRED => scheduler.deferred(),
+            _ => scheduler.config().quantum,
+        };
+        let raw = time.raw();
+        // SAFETY: the caller supplies distinct writable words.
+        unsafe {
+            *seconds = (raw >> 64) as u64;
+            *fraction = raw as u64;
+        }
+        Ok(())
+    })
+}
+
 /// Resets the machine. `kind` is one of the `RSEMU_RESET_*` constants.
 #[unsafe(no_mangle)]
 pub extern "C" fn rsemu_machine_reset(machine: RsemuHandle, kind: i32) -> RsemuStatus {
@@ -892,6 +965,57 @@ pub unsafe extern "C" fn rsemu_machine_load(
             return RsemuStatus::NullPointer;
         };
         with_machine(machine, |m| m.load_with_rollback(src))
+    })
+}
+
+/// Reads a single device diagnostic. Pass the instance path and
+/// field name separately, for example "boot" and "attempts".
+/// The result is the raw UTF-8 value without a label, escaping, newline
+/// or terminating NUL. A missing device or field returns RSEMU_INVALID_INPUT.
+/// Only the named device is sampled. Each call takes a fresh sample.
+///
+/// # Safety
+///
+/// Supply NUL-terminated UTF-8 strings in `path` and `field`.
+/// `out_len` must point at a writable size_t holding the capacity of
+/// `out`. The buffer must be writable for that many bytes. Keep both
+/// outputs separate from each other and the input strings. A zero
+/// capacity permits a NULL buffer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rsemu_machine_diagnostic(
+    machine: RsemuHandle,
+    path: *const c_char,
+    field: *const c_char,
+    out: *mut c_char,
+    out_len: *mut usize,
+) -> RsemuStatus {
+    guard(|| {
+        // SAFETY: both arguments follow the documented input string contract.
+        let (path, field) = match unsafe { (cstr(path), cstr(field)) } {
+            (Ok(path), Ok(field)) => (path, field),
+            (Err(status), _) | (_, Err(status)) => return status,
+        };
+        let mut status = RsemuStatus::InvalidInput;
+        let outcome = with_machine(machine, |m| {
+            let Some(entry) = m.device(path) else {
+                return Ok(());
+            };
+            let fields = {
+                let _guard = m.stop_the_world();
+                entry.device().diagnostics()
+            };
+            if let Some(value) = fields.into_iter().find(|f| f.name == field) {
+                // SAFETY: the caller supplies the buffer and capacity under
+                // the same contract as out_write.
+                status = unsafe { out_write(value.value.as_bytes(), out.cast(), out_len) };
+            }
+            Ok(())
+        });
+        if outcome == RsemuStatus::Ok {
+            status
+        } else {
+            outcome
+        }
     })
 }
 

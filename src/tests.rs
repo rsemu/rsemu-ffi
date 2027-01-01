@@ -107,6 +107,13 @@ unsafe extern "C" {
     fn rsemu_last_error(handle: Handle, out: *mut c_char, out_len: *mut usize) -> Status;
     fn rsemu_machine_run_ns(machine: Handle, nanos: u64) -> Status;
     fn rsemu_machine_run_until_ns(machine: Handle, nanos: u64) -> Status;
+    fn rsemu_machine_run_until_raw(machine: Handle, seconds: u64, fraction: u64) -> Status;
+    fn rsemu_machine_time_raw(
+        machine: Handle,
+        kind: i32,
+        seconds: *mut u64,
+        fraction: *mut u64,
+    ) -> Status;
     fn rsemu_machine_now_ns(machine: Handle, out: *mut u64) -> Status;
     fn rsemu_machine_reset(machine: Handle, kind: Status) -> Status;
     fn rsemu_machine_space_count(machine: Handle, out: *mut u32) -> Status;
@@ -132,6 +139,13 @@ unsafe extern "C" {
     ) -> Status;
     fn rsemu_machine_save(machine: Handle, out: *mut u8, out_len: *mut usize) -> Status;
     fn rsemu_machine_load(machine: Handle, bytes: *const u8, len: usize) -> Status;
+    fn rsemu_machine_diagnostic(
+        machine: Handle,
+        path: *const c_char,
+        field: *const c_char,
+        out: *mut c_char,
+        out_len: *mut usize,
+    ) -> Status;
     fn rsemu_machine_diagnostics(machine: Handle, out: *mut c_char, out_len: *mut usize) -> Status;
     fn rsemu_machine_state_hash(machine: Handle, out: *mut u64) -> Status;
 }
@@ -162,6 +176,8 @@ const PROTOTYPES: &[&str] = &[
     "rsemu_status rsemu_last_error(rsemu_handle handle, char *out, size_t *out_len);",
     "rsemu_status rsemu_machine_run_ns(rsemu_handle machine, uint64_t nanos);",
     "rsemu_status rsemu_machine_run_until_ns(rsemu_handle machine, uint64_t nanos);",
+    "rsemu_status rsemu_machine_run_until_raw(rsemu_handle machine, uint64_t seconds, uint64_t fraction);",
+    "rsemu_status rsemu_machine_time_raw(rsemu_handle machine, int32_t kind, uint64_t *seconds, uint64_t *fraction);",
     "rsemu_status rsemu_machine_now_ns(rsemu_handle machine, uint64_t *out);",
     "rsemu_status rsemu_machine_reset(rsemu_handle machine, int32_t kind);",
     "rsemu_status rsemu_machine_space_count(rsemu_handle machine, uint32_t *out);",
@@ -173,6 +189,7 @@ const PROTOTYPES: &[&str] = &[
      uint64_t addr, const uint8_t *bytes, size_t len);",
     "rsemu_status rsemu_machine_save(rsemu_handle machine, uint8_t *out, size_t *out_len);",
     "rsemu_status rsemu_machine_load(rsemu_handle machine, const uint8_t *bytes, size_t len);",
+    "rsemu_status rsemu_machine_diagnostic(rsemu_handle machine, const char *path, const char *field, char *out, size_t *out_len);",
     "rsemu_status rsemu_machine_diagnostics(rsemu_handle machine, char *out, size_t *out_len);",
     "rsemu_status rsemu_machine_state_hash(rsemu_handle machine, uint64_t *out);",
 ];
@@ -1109,5 +1126,125 @@ fn the_diagnostic_buffer_is_complete_and_read_only() {
             rsemu_machine_diagnostics(machine, buf.as_mut_ptr().cast(), &raw mut cap),
             RsemuStatus::BadHandle as Status
         );
+    }
+}
+
+#[test]
+fn exact_clocks_preserve_subnanosecond_deadlines_and_reject_bad_outputs() {
+    use crate::{RSEMU_TIME_DEFERRED, RSEMU_TIME_FRONTIER, RSEMU_TIME_NOW, RSEMU_TIME_QUANTUM};
+    let m = demo();
+    let ok = RsemuStatus::Ok as Status;
+    let invalid = RsemuStatus::InvalidInput as Status;
+    let get = |kind| {
+        let (mut seconds, mut fraction) = (0, 0);
+        // SAFETY: distinct writable outputs.
+        let status =
+            unsafe { rsemu_machine_time_raw(m, kind, &raw mut seconds, &raw mut fraction) };
+        assert_eq!(status, ok);
+        (u128::from(seconds) << 64) | u128::from(fraction)
+    };
+    for deadline in [1, (1u128 << 64) - 1, 1u128 << 64, (1u128 << 64) + 3] {
+        // SAFETY: the handle is live and all output words are writable.
+        unsafe {
+            assert_eq!(
+                rsemu_machine_run_until_raw(m, (deadline >> 64) as u64, deadline as u64),
+                ok
+            );
+            let mut before = 0;
+            assert_eq!(rsemu_machine_state_hash(m, &raw mut before), ok);
+            assert_eq!(get(RSEMU_TIME_NOW), deadline);
+            assert_eq!(
+                get(RSEMU_TIME_FRONTIER) + get(RSEMU_TIME_DEFERRED),
+                deadline
+            );
+            assert!(get(RSEMU_TIME_QUANTUM) > 0);
+            assert_eq!(rsemu_machine_run_until_raw(m, 0, 0), ok);
+            let mut after = 0;
+            assert_eq!(rsemu_machine_state_hash(m, &raw mut after), ok);
+            assert_eq!(before, after);
+        }
+    }
+
+    let mut hi = 11;
+    let mut lo = 22;
+    // SAFETY: distinct writable outputs or a null pointer explicitly checked
+    // by the ABI. The stale handle below is an integer.
+    unsafe {
+        assert_eq!(
+            rsemu_machine_time_raw(m, -1, &raw mut hi, &raw mut lo),
+            invalid
+        );
+        assert_eq!(
+            rsemu_machine_time_raw(m, 0, ::core::ptr::null_mut(), &raw mut lo),
+            RsemuStatus::NullPointer as Status
+        );
+        assert_eq!(rsemu_free(m), ok);
+        assert_eq!(
+            rsemu_machine_time_raw(m, 0, &raw mut hi, &raw mut lo),
+            RsemuStatus::BadHandle as Status
+        );
+        assert_eq!(
+            rsemu_machine_run_until_raw(m, 1, 0),
+            RsemuStatus::BadHandle as Status
+        );
+    }
+    assert_eq!((hi, lo), (11, 22));
+}
+
+#[test]
+fn one_device_field_returns_just_the_value_and_obeys_the_buffer_contract() {
+    let m = demo();
+    let ok = RsemuStatus::Ok as Status;
+    let small = RsemuStatus::BufferTooSmall as Status;
+    let invalid = RsemuStatus::InvalidInput as Status;
+    let (path, field) = (c"dram".as_ptr(), c"bytes".as_ptr());
+    let mut buf = [0xaau8; 8];
+    let mut n = 0;
+    // SAFETY: valid C strings (or an explicitly checked NULL), separate
+    // writable length and output buffer with the indicated capacity.
+    unsafe {
+        let mut before = 0;
+        assert_eq!(rsemu_machine_state_hash(m, &raw mut before), ok);
+        assert_eq!(
+            rsemu_machine_diagnostic(m, path, field, ::core::ptr::null_mut(), &raw mut n),
+            small
+        );
+        assert_eq!(n, 4);
+        n = 3;
+        let dst = buf.as_mut_ptr().cast();
+        assert_eq!(
+            rsemu_machine_diagnostic(m, path, field, dst, &raw mut n),
+            small
+        );
+        assert_eq!(buf, [0xaa; 8]);
+        assert_eq!(n, 4);
+        assert_eq!(
+            rsemu_machine_diagnostic(m, path, field, dst, &raw mut n),
+            ok
+        );
+        assert_eq!(n, 4);
+        assert_eq!(&buf[..n], b"4096");
+        assert_eq!(buf[n], 0xaa);
+        let saved = buf;
+        for (p, f) in [
+            (path, c"missing".as_ptr()),
+            (c"missing".as_ptr(), field),
+            (path, c"\xff".as_ptr()),
+        ] {
+            assert_eq!(rsemu_machine_diagnostic(m, p, f, dst, &raw mut n), invalid);
+        }
+        assert_eq!(
+            rsemu_machine_diagnostic(m, ::core::ptr::null(), field, dst, &raw mut n),
+            RsemuStatus::NullPointer as Status
+        );
+        let mut after = 0;
+        assert_eq!(rsemu_machine_state_hash(m, &raw mut after), ok);
+        assert_eq!(before, after);
+        assert_eq!(rsemu_free(m), ok);
+        assert_eq!(
+            rsemu_machine_diagnostic(m, path, field, dst, &raw mut n),
+            RsemuStatus::BadHandle as Status
+        );
+        assert_eq!(buf, saved);
     }
 }

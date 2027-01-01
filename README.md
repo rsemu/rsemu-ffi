@@ -60,6 +60,25 @@ For example, running to 1,000,000 ns, saving, restoring and running to
 duration rounds down independently, which can leave the last scheduler
 round pending. An absolute deadline already reached does nothing.
 
+For exact stops, use `rsemu_machine_time_raw` to read whole seconds
+and a fractional word in units of 2⁻⁶⁴ seconds. The two words are the
+high and low halves of the monitor's `@count`. Pass them directly to
+`rsemu_machine_run_until_raw` on another machine or after a restore.
+
+```c
+uint64_t seconds, fraction;
+rsemu_status status = rsemu_machine_time_raw(vm, RSEMU_TIME_NOW,
+                                             &seconds, &fraction);
+if (status == RSEMU_OK) {
+    status = rsemu_machine_run_until_raw(peer, seconds, fraction);
+}
+```
+
+Use `RSEMU_TIME_FRONTIER` for the end of the last completed round,
+`RSEMU_TIME_DEFERRED` for the gap between that frontier and the clock,
+and `RSEMU_TIME_QUANTUM` for the configured round length. Each call
+reads one value. Keep the machine stopped while comparing them.
+
 Call `rsemu_machine_save` with zero capacity to obtain the required
 length. Keep the machine stopped between that call and the write.
 A short buffer is left untouched and the required length is reported.
@@ -76,6 +95,12 @@ many bytes are needed. A nonempty sample reports `RSEMU_BUFFER_TOO_SMALL`.
 Keep the machine stopped until the second call, or resize and retry
 if the counters have grown. Use the returned length when reading the
 text. There is no final NUL byte.
+
+Use `rsemu_machine_diagnostic(machine, "dram", "dirty_pages", out, &len)`
+to sample only the named device. This returns just the UTF-8 value,
+such as `1`, using the same buffer convention. The value is unescaped,
+so escape control characters before printing it to a terminal. An
+unknown device or field returns `RSEMU_INVALID_INPUT`.
 
 ## Developing
 
