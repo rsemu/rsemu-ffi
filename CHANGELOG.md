@@ -10,6 +10,11 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.6](https://github.com/rsemu/rsemu-ffi/compare/v0.2.5...v0.2.6) - 2027-01-01
+
+### Added
+
+- expose exact virtual deadlines, scheduling times and individual device fields to C
 ## [0.2.5](https://github.com/rsemu/rsemu-ffi/compare/v0.2.4...v0.2.5) - 2027-01-01
 
 ### Added
